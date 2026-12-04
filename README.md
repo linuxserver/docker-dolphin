@@ -359,6 +359,7 @@ Once registered you can define the dockerfile to use with `-f Dockerfile.aarch64
 
 ## Versions
 
+* **04.12.26:** - Use upstream AppImage. Changes for Selkies 2.3.0.
 * **06.05.26:** - Build dolphin from source, ingest latest versions, remove aarch64 support.
 * **05.03.26:** - Make Wayland default disable with PIXELFLUX_WAYLAND=false.
 * **20.12.25:** - Add Wayland init logic.
