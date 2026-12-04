@@ -109,6 +109,7 @@ init_diagram: |
   "dolphin:latest" <- Base Images
 # changelog
 changelogs:
+  - {date: "04.12.26:", desc: "Use upstream AppImage. Changes for Selkies 2.3.0."}
   - {date: "06.05.26:", desc: "Build dolphin from source, ingest latest versions, remove aarch64 support."}
   - {date: "05.03.26:", desc: "Make Wayland default disable with PIXELFLUX_WAYLAND=false."}
   - {date: "20.12.25:", desc: "Add Wayland init logic."}

@@ -1,59 +1,11 @@
 # syntax=docker/dockerfile:1
-FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie AS dolphin
 
-ARG DOLPHIN_VERSION
-
-RUN \
-  echo "**** install build deps ****" && \
-  apt-get update && \
-  apt-get install -y \
-    build-essential \
-    cmake \
-    git \
-    libavcodec-dev \
-    libavformat-dev \
-    libavutil-dev \
-    libcurl4-openssl-dev \
-    libegl1-mesa-dev \
-    libevdev-dev \
-    libpulse-dev \
-    libqt6svg6-dev \
-    libswscale-dev \
-    libudev-dev \
-    libvulkan-dev \
-    libx11-dev \
-    libxi-dev \
-    libxrandr-dev \
-    pkg-config \
-    qt6-base-dev \
-    qt6-base-private-dev \
-    qt6-wayland-dev \
-    qt6-wayland-private-dev
-
-RUN \
-  echo "**** build dolphin ****" && \
-  if [ -z ${DOLPHIN_VERSION+x} ]; then \
-    DOLPHIN_VERSION=$(curl -sL 'https://raw.githubusercontent.com/flathub/org.DolphinEmu.dolphin-emu/refs/heads/master/org.DolphinEmu.dolphin-emu.metainfo.xml' \
-    | awk -F'(<release version="|")' '/release version/ {print $2;exit}'); \
-  fi && \
-  mkdir /root-out && \
-  git clone https://github.com/dolphin-emu/dolphin.git && \
-  cd dolphin && \
-  echo "**** building dolphin at ${DOLPHIN_VERSION} ****" && \
-  git checkout -f ${DOLPHIN_VERSION} && \
-  git submodule update --init --recursive && \
-  mkdir build && \
-  cd build && \
-  cmake .. && \
-  make -j16 && \
-  make install DESTDIR=/root-out
-
-# runtime stage
 FROM ghcr.io/linuxserver/baseimage-selkies:debiantrixie
 
 # set version label
 ARG BUILD_DATE
 ARG VERSION
+ARG DOLPHIN_VERSION
 LABEL build_version="Linuxserver.io version:- ${VERSION} Build-date:- ${BUILD_DATE}"
 LABEL maintainer="thelamer"
 
@@ -65,18 +17,29 @@ RUN \
   curl -o \
     /usr/share/selkies/www/icon.png \
     https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/dolphin-logo.png && \
-  echo "**** install packages ****" && \
-  apt-get update && \
-  apt-get install -y --no-install-recommends \
-    libavcodec61 \
-    libavformat61 \
-    libqt6widgets6 \
-    libswscale8 \
-    qt6-svg-plugins \
-    qt6-wayland && \
-  echo "**** add symlink ****" && \
+  echo "**** install dolphin ****" && \
+  mkdir /tmp/dolphin && \
+  for DOLPHIN_TAG in ${DOLPHIN_VERSION} $(curl -sX GET "https://api.github.com/repos/dolphin-emu/dolphin/tags?per_page=50" \
+    | jq -er '[.[].name | select(test("^[0-9]{4}[a-z]?$"))] | sort | reverse | .[]'); do \
+    if curl -sfIL -o /dev/null "https://dl.dolphin-emu.org/releases/${DOLPHIN_TAG}/dolphin-${DOLPHIN_TAG}-x64.AppImage"; then \
+      DOLPHIN_RELEASE="${DOLPHIN_TAG}"; \
+      break; \
+    fi; \
+  done && \
+  curl -fo \
+    /tmp/dolphin/dolphin.app -L \
+    "https://dl.dolphin-emu.org/releases/${DOLPHIN_RELEASE}/dolphin-${DOLPHIN_RELEASE}-x64.AppImage" && \
+  cd /tmp/dolphin && \
+  chmod +x dolphin.app && \
+  ./dolphin.app --appimage-extract && \
+  mv \
+    squashfs-root \
+    /opt/dolphin && \
+  rm -f \
+    /opt/dolphin/usr/lib/libudev.so* && \
+  find /opt/dolphin -type d -exec chmod go+rx {} + && \
   ln -s \
-    /usr/local/bin/dolphin-emu \
+    /opt/dolphin/usr/bin/dolphin-emu \
     /usr/games/dolphin-emu && \
   echo "**** cleanup ****" && \
   printf \
@@ -85,15 +48,13 @@ RUN \
   apt-get autoclean && \
   rm -rf \
     /config/.cache \
-    /tmp/* \
     /var/lib/apt/lists/* \
-    /var/tmp/*
+    /var/tmp/* \
+    /tmp/*
 
-# add local files and build stage
-COPY --from=dolphin /root-out/ /
-COPY /root /
+# add local files
+COPY root/ /
 
 # ports and volumes
-EXPOSE 3001
-
 VOLUME /config
+EXPOSE 3001
